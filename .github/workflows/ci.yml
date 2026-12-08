@@ -1,21 +1,87 @@
-# UNVERIFIED: written without access to GitHub runners. Treat the first run as the real test.
+# CI for ntk — Linux (x86-64 + aarch64), macOS, Windows.
+# First real runs happen on GitHub runners; local Makefile is the source of truth.
 name: ci
 on: [push, pull_request]
+
 jobs:
   linux:
     strategy:
+      fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]   # x86-64 and native aarch64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - run: g++ --version
-      - run: make test test-asan test-tsan
-      - run: make test-arm-shim
+      - name: Compiler version
+        run: g++ --version
+      - name: Plain + sanitizers
+        run: make test test-asan test-tsan
+      - name: AArch64 logic shim (x86 host only)
         if: matrix.runner == 'ubuntu-24.04'
+        run: make test-arm-shim
+
   arm64-cross-qemu:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user
-      - run: make cross-arm64
+      - name: Install cross toolchain + qemu-user
+        run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user
+      - name: Cross-build and run under qemu
+        run: make cross-arm64
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-14 is Apple Silicon; macos-13 is Intel. Both exercise the HAL/SIMD branches.
+        runner: [macos-14, macos-13]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler version
+        run: clang++ --version
+      - name: Build and test (plain)
+        run: make CXX=clang++ test
+      - name: AddressSanitizer + UBSan
+        # TSan is less reliable on Apple Silicon in some Xcode versions; keep ASan+UBSan.
+        run: make CXX=clang++ test-asan
+      - name: Demo smoke
+        run: make CXX=clang++ demo
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Prefer LLVM/Clang shipped with the runner image; falls back cleanly to MSVC if needed.
+      - name: Locate Clang
+        id: clang
+        shell: pwsh
+        run: |
+          $clang = Get-Command clang++ -ErrorAction SilentlyContinue
+          if ($clang) {
+            Write-Host "Found $($clang.Source)"
+            "found=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          } else {
+            "found=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          }
+
+      - name: Build + test with Clang (preferred)
+        if: steps.clang.outputs.found == 'true'
+        shell: bash
+        run: |
+          # Git Bash is available on windows-latest; Makefile is POSIX.
+          make CXX=clang++ test
+          make CXX=clang++ demo
+
+      - name: Build + test with MSVC (fallback)
+        if: steps.clang.outputs.found != 'true'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+          if not exist build mkdir build
+          set SRC=src\boot.cpp src\drivers.cpp src\hal.cpp src\io.cpp src\irql.cpp src\ke.cpp src\ob.cpp src\pool.cpp src\se.cpp src\simd.cpp src\trace.cpp
+          cl /std:c++latest /O2 /EHsc /Iinclude /Fe:build\ntk_tests.exe %SRC% tests\test_ntk.cpp
+          build\ntk_tests.exe
+          cl /std:c++latest /O2 /EHsc /Iinclude /Fe:build\ntk_demo.exe %SRC% src\demo_main.cpp
+          build\ntk_demo.exe

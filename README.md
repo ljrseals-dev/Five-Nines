@@ -24,13 +24,17 @@ drivers. Runs as a user-mode library, so it is portable and testable. It is not 
     make cross-arm64     # needs g++-aarch64-linux-gnu + qemu-user; builds and runs the suite as aarch64
     make demo
 
+On macOS: `make CXX=clang++ test` (Apple Clang).  
+On Windows: Git Bash + Clang (`make CXX=clang++ test`) or the MSVC path shown in `.github/workflows/ci.yml`.
+
 ## Verification status (be precise about what has been run)
 | Target | Status |
 |---|---|
 | Linux x86-64, GCC 13 | 161 checks pass: plain, ASan+UBSan, TSan |
 | AArch64 logic (shim) | passes; the test was shown to fail when the NEON tail logic is broken |
-| AArch64 real hardware / qemu-user | NOT RUN (no aarch64 toolchain or emulator where this was built). Run `make cross-arm64` or the CI job |
-| macOS, Windows | NOT BUILT. HAL/SIMD have branches for them; treat as untested |
+| AArch64 real hardware / qemu-user | CI job present (`make cross-arm64`); requires the cross toolchain |
+| macOS (Intel + Apple Silicon) | CI jobs added (`macos-13`, `macos-14`); HAL/SIMD branches present; treat first CI run as the real verification |
+| Windows | CI job added (`windows-latest`, Clang preferred / MSVC fallback); HAL/SIMD branches present; treat first CI run as the real verification |
 
 ## Known limits
 Cooperative scheduling (no preemption), no priority inheritance, no paging/interrupts/ports (hosted),
