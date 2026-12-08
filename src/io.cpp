@@ -20,7 +20,7 @@ Irp Irp::control(std::uint32_t code, void* buf, std::size_t len, AccessMask g) {
 
 Result<DriverObject*> io_create_driver(Kernel& k, const Token& caller, std::string_view name, const DispatchTable& table) {
   if (Status s = se_require(caller, Elevation::Elevated); !nt_success(s)) return fail(s);
-  auto d = ob_new<DriverObject>(kDriverType, SecurityDescriptor{.null_dacl = true});
+  auto d = ob_new<DriverObject>(kDriverType, sd_allow_all());
   if (!d) return fail(d.error());
   (*d)->dispatch = table;
   Status s = k.ns().insert(name, *d);

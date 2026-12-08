@@ -1,0 +1,21 @@
+# UNVERIFIED: written without access to GitHub runners. Treat the first run as the real test.
+name: ci
+on: [push, pull_request]
+jobs:
+  linux:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]   # x86-64 and native aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ --version
+      - run: make test test-asan test-tsan
+      - run: make test-arm-shim
+        if: matrix.runner == 'ubuntu-24.04'
+  arm64-cross-qemu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user
+      - run: make cross-arm64

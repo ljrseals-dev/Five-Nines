@@ -184,7 +184,7 @@ inline constexpr ObjectType kMutexType = object_type<KMutex>("Mutex", pool_tag("
 // object when a name is given (the creator reference is released); unnamed objects keep the
 // creator reference and must be ob_deref'd by the caller.
 Result<KEvent*> ke_create_event(Kernel& k, std::string_view name, bool manual_reset, bool initial,
-                                SecurityDescriptor sd = {.null_dacl = true});
-Result<KMutex*> ke_create_mutex(Kernel& k, std::string_view name, SecurityDescriptor sd = {.null_dacl = true});
+                                SecurityDescriptor sd = sd_allow_all());
+Result<KMutex*> ke_create_mutex(Kernel& k, std::string_view name, SecurityDescriptor sd = sd_allow_all());
 
 }  // namespace ntk
