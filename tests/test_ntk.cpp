@@ -99,17 +99,27 @@ TEST(sds_adapter_uses_ntk_pool_and_preserves_existing_strings) {
   const auto tag = pool_tag("SDS1");
   const auto before = pool_stats(tag);
   {
+    SdsString empty;
+    CHECK(empty.valid() && empty.empty());
     SdsString message("diagnostic");
     CHECK(message.valid());
     CHECK(message.size() == 10);
     CHECK(message.view() == "diagnostic");
     CHECK(message.append("-record"));
     CHECK(message.view() == "diagnostic-record");
+    const std::string_view alias = message.view();
+    CHECK(message.append(alias));
+    CHECK(message.size() == 34);
+    CHECK(message.view().substr(17) == "diagnostic-record");
 
     SdsString moved(std::move(message));
     CHECK(moved.valid());
-    CHECK(moved.view() == "diagnostic-record");
+    CHECK(moved.view() == "diagnostic-recorddiagnostic-record");
     CHECK(!message.valid());
+    SdsString assigned("old");
+    assigned = std::move(moved);
+    CHECK(assigned.view() == "diagnostic-recorddiagnostic-record");
+    CHECK(!moved.valid());
 
     const char binary[] = {'A', '\0', 'B'};
     SdsString bytes(std::string_view(binary, sizeof(binary)));

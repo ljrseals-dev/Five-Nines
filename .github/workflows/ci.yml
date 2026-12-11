@@ -54,7 +54,7 @@ jobs:
       - name: Build and test (plain)
         run: make CXX=clang++ CC=clang test
       - name: AddressSanitizer + UBSan
-        run: make CXX=clang++ test-asan
+        run: make CXX=clang++ CC=clang test-asan
       - name: Demo smoke
         run: make CXX=clang++ CC=clang demo
 
@@ -90,9 +90,9 @@ jobs:
         shell: bash
         run: |
           clang++ --version
-          make CXX=clang++ compiler-info
-          make CXX=clang++ test
-          make CXX=clang++ demo
+          make CXX=clang++ CC=clang compiler-info
+          make CXX=clang++ CC=clang test
+          make CXX=clang++ CC=clang demo
 
       - name: Build + test with MSVC fallback
         if: steps.clang.outputs.usable != 'true'
