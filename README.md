@@ -1,7 +1,6 @@
 # ntk: NT-style hosted microkernel for Agentic-OS (C++23)
 
-Clean-room design (no Microsoft source). Layered like NT: HAL, executive (Ke / Ob / Se / Io / Pool),
-drivers. Runs as a user-mode library, so it is portable and testable. It is not a bare-metal kernel.
+Layered like NT: HAL, executive (Ke / Ob / Se / Io / Pool), drivers. Runs as a user-mode library, so it is portable and testable. It is not a bare-metal kernel.
 
 | Layer | Files | What it gives you |
 |---|---|---|
@@ -16,26 +15,45 @@ drivers. Runs as a user-mode library, so it is portable and testable. It is not 
 | Ke | `ke.cpp` | priority scheduler (coroutine threads), events, mutexes, timers, deadlock + runaway-thread detection |
 | Io | `io.cpp`, `drivers.cpp` | IRPs, device stacks, completion routines; Null, RAM disk, Log, integrity filter |
 
+## Compiler toolchains
+
+The project uses C++23. GCC and Clang are both supported build paths; Clang is exercised explicitly in Linux CI and on both macOS runner architectures.
+
+```sh
+# GCC (default on Linux)
+make compiler-info
+make test test-asan test-tsan
+
+# Clang
+make CXX=clang++ compiler-info
+make CXX=clang++ test test-asan
+
+# macOS uses Apple Clang
+make CXX=clang++ test test-asan demo
+```
+
+On Windows, CI uses Clang only when the detected `clang++` is version 22 or newer, matching the MSVC STL compatibility floor identified in the prior runner failure. Older or missing Clang selects the direct MSVC build path instead of attempting a known-incompatible Clang/STL combination. The Makefile is POSIX-oriented; MSVC is invoked directly in CI.
+
 ## Build and test
+
     make test            # plain
-    make test-asan       # AddressSanitizer + UBSan (also proves no pool/object leaks)
+    make test-asan       # AddressSanitizer + UBSan
     make test-tsan       # ThreadSanitizer (flight-recorder concurrency)
     make test-arm-shim   # AArch64 code path on an x86 host, via stand-in intrinsics
     make cross-arm64     # needs g++-aarch64-linux-gnu + qemu-user; builds and runs the suite as aarch64
     make demo
 
-On macOS: `make CXX=clang++ test` (Apple Clang).  
-On Windows: Git Bash + Clang (`make CXX=clang++ test`) or the MSVC path shown in `.github/workflows/ci.yml`.
+## Verification status
 
-## Verification status (be precise about what has been run)
 | Target | Status |
 |---|---|
-| Linux x86-64, GCC 13 | 161 checks pass: plain, ASan+UBSan, TSan |
-| AArch64 logic (shim) | passes; the test was shown to fail when the NEON tail logic is broken |
-| AArch64 real hardware / qemu-user | CI job present (`make cross-arm64`); requires the cross toolchain |
-| macOS (Intel + Apple Silicon) | CI jobs added (`macos-13`, `macos-14`); HAL/SIMD branches present; treat first CI run as the real verification |
-| Windows | CI job added (`windows-latest`, Clang preferred / MSVC fallback); HAL/SIMD branches present; treat first CI run as the real verification |
+| Linux x86-64, GCC 13 | 161 checks pass: plain, ASan+UBSan, TSan (previously recorded run) |
+| AArch64 logic (shim) | Previously recorded as passing |
+| AArch64 real hardware / qemu-user | CI job present; latest result must be checked per commit |
+| Clang on Linux | CI job added; not yet verified for this change |
+| macOS (Intel + Apple Silicon) | CI jobs present; latest result must be checked per commit |
+| Windows | CI selects Clang 22+ or MSVC fallback; latest result must be checked per commit |
 
 ## Known limits
-Cooperative scheduling (no preemption), no priority inheritance, no paging/interrupts/ports (hosted),
-IRQL is advisory per host thread, the elevation approver you register is the real trust boundary.
+
+Cooperative scheduling (no preemption), no priority inheritance, no paging/interrupts/ports (hosted), IRQL is advisory per host thread, the elevation approver you register is the real trust boundary.
