@@ -17,16 +17,16 @@ Layered like NT: HAL, executive (Ke / Ob / Se / Io / Pool), drivers. Runs as a u
 
 ## Compiler toolchains
 
-The project uses C++23. GCC and Clang are both supported build paths; Clang is exercised explicitly in Linux CI and on both macOS runner architectures.
+The project uses C++23. GCC and Clang are both supported build paths. The Linux Clang CI job pairs Clang 18 with libc++ 18 so that the standard-library implementation provides the required C++23 `std::expected` API. macOS CI uses Apple Clang and its platform standard library.
 
 ```sh
 # GCC (default on Linux)
 make compiler-info
 make test test-asan test-tsan
 
-# Clang
-make CXX=clang++ compiler-info
-make CXX=clang++ test test-asan
+# Clang on Ubuntu (after installing clang-18, libc++-18-dev, libc++abi-18-dev)
+make CXX='clang++-18 -stdlib=libc++' compiler-info
+make CXX='clang++-18 -stdlib=libc++' test test-asan
 
 # macOS uses Apple Clang
 make CXX=clang++ test test-asan demo
