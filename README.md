@@ -9,6 +9,7 @@ Layered like NT: HAL, executive (Ke / Ob / Se / Io / Pool), drivers. Runs as a u
 | HAL | `hal.cpp` | clock, CPU count, console, halt (thin on purpose) |
 | Trace | `trace.cpp` | lock-free flight recorder with per-record CRC, telemetry counters, bugcheck |
 | Pool | `pool.cpp` | tagged allocator, canaries, quarantine + poison, leak stats |
+| SDS adapter | `sds_string.hpp`, vendored SDS 0.2 | optional bounded strings backed by the tagged pool; existing `std::string` APIs remain unchanged |
 | Irql | `irql.cpp` | execution levels; blocking at DISPATCH bugchecks |
 | Se | `se.cpp` | tokens, ACL checks, fail-closed elevation gate |
 | Ob | `ob.cpp` | refcounted objects, name space, generation-tagged handles |
@@ -35,6 +36,8 @@ make CXX=clang++ test test-asan demo
 On Windows, CI uses Clang only when the detected `clang++` is version 22 or newer, matching the MSVC STL compatibility floor identified in the prior runner failure. Older or missing Clang selects the direct MSVC build path instead of attempting a known-incompatible Clang/STL combination. The Makefile is POSIX-oriented; MSVC is invoked directly in CI.
 
 ## Build and test
+
+The vendored SDS C component is compiled separately with `CC` as C11 and linked into the NTK test/demo binaries. No network fetch is performed during builds. The optional `ntk::SdsString` facade uses pool tag `SDS1`; its current SDS 0.2 maximum length is 255 bytes. Use `std::string` for existing APIs and larger/general-purpose text.
 
     make test            # plain
     make test-asan       # AddressSanitizer + UBSan
