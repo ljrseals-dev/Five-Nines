@@ -1,24 +1,36 @@
-# CI for ntk — Linux (x86-64 + aarch64), macOS, Windows.
-# First real runs happen on GitHub runners; local Makefile is the source of truth.
+# CI for NTK — GCC/Clang, Linux (x86-64 + aarch64), macOS, Windows.
 name: ci
 on: [push, pull_request]
 
 jobs:
-  linux:
+  linux-gcc:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]   # x86-64 and native aarch64
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Compiler version
-        run: g++ --version
+        run: make compiler-info
       - name: Plain + sanitizers
         run: make test test-asan test-tsan
       - name: AArch64 logic shim (x86 host only)
         if: matrix.runner == 'ubuntu-24.04'
         run: make test-arm-shim
+
+  linux-clang:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang 18
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libc++-18-dev libc++abi-18-dev
+      - name: Compiler version
+        run: make CXX='clang++-18 -stdlib=libc++' compiler-info
+      - name: Build and test with Clang
+        run: make CXX='clang++-18 -stdlib=libc++' test test-asan
 
   arm64-cross-qemu:
     runs-on: ubuntu-24.04
@@ -33,17 +45,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-14 is Apple Silicon; macos-13 is Intel. Both exercise the HAL/SIMD branches.
         runner: [macos-14, macos-13]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Compiler version
-        run: clang++ --version
+        run: make CXX=clang++ compiler-info
       - name: Build and test (plain)
         run: make CXX=clang++ test
       - name: AddressSanitizer + UBSan
-        # TSan is less reliable on Apple Silicon in some Xcode versions; keep ASan+UBSan.
         run: make CXX=clang++ test-asan
       - name: Demo smoke
         run: make CXX=clang++ demo
@@ -52,36 +62,52 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
-      # Prefer LLVM/Clang shipped with the runner image; falls back cleanly to MSVC if needed.
-      - name: Locate Clang
+      # The runner previously exposed Clang 20, which is below the MSVC STL
+      # compatibility floor observed in this repository's Windows CI.
+      - name: Detect supported Clang
         id: clang
         shell: pwsh
         run: |
           $clang = Get-Command clang++ -ErrorAction SilentlyContinue
+          $usable = $false
           if ($clang) {
             Write-Host "Found $($clang.Source)"
-            "found=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            $versionOutput = (& $clang.Source --version 2>&1 | Out-String)
+            Write-Host $versionOutput
+            $match = [regex]::Match($versionOutput, 'clang version\s+(\d+)')
+            if ($match.Success -and [int]$match.Groups[1].Value -ge 22) {
+              $usable = $true
+            } else {
+              Write-Host "Clang 22+ is required for the Windows MSVC STL path; selecting MSVC."
+            }
           } else {
-            "found=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            Write-Host "clang++ not found; selecting MSVC."
           }
+          "usable=$($usable.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
-      - name: Build + test with Clang (preferred)
-        if: steps.clang.outputs.found == 'true'
+      - name: Build + test with Clang 22+
+        if: steps.clang.outputs.usable == 'true'
         shell: bash
         run: |
-          # Git Bash is available on windows-latest; Makefile is POSIX.
+          clang++ --version
+          make CXX=clang++ compiler-info
           make CXX=clang++ test
           make CXX=clang++ demo
 
-      - name: Build + test with MSVC (fallback)
-        if: steps.clang.outputs.found != 'true'
+      - name: Build + test with MSVC fallback
+        if: steps.clang.outputs.usable != 'true'
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+          for /f "usebackq tokens=*" %%i in (`"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+          if not defined VSINSTALL exit /b 1
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b %errorlevel%
           if not exist build mkdir build
           set SRC=src\boot.cpp src\drivers.cpp src\hal.cpp src\io.cpp src\irql.cpp src\ke.cpp src\ob.cpp src\pool.cpp src\se.cpp src\simd.cpp src\trace.cpp
           cl /std:c++latest /O2 /EHsc /Iinclude /Fe:build\ntk_tests.exe %SRC% tests\test_ntk.cpp
+          if errorlevel 1 exit /b %errorlevel%
           build\ntk_tests.exe
+          if errorlevel 1 exit /b %errorlevel%
           cl /std:c++latest /O2 /EHsc /Iinclude /Fe:build\ntk_demo.exe %SRC% src\demo_main.cpp
+          if errorlevel 1 exit /b %errorlevel%
           build\ntk_demo.exe
