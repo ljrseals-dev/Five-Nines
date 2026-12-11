@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "ntk/irql.hpp"
 #include "ntk/pool.hpp"
 #include "sds.h"
 
@@ -18,8 +19,8 @@ class SdsString {
  public:
   static constexpr std::size_t max_size = 255;
 
-  SdsString() noexcept : value_(make(nullptr, 0)) {}
-  explicit SdsString(std::string_view initial) noexcept
+  SdsString() : value_(make(nullptr, 0)) {}
+  explicit SdsString(std::string_view initial)
       : value_(make(initial.data(), initial.size())) {}
 
   ~SdsString() { sdsfree(value_); }
@@ -46,7 +47,8 @@ class SdsString {
   std::string_view view() const noexcept { return {c_str(), size()}; }
 
   // Failure is non-destructive: this object retains its original value.
-  bool append(std::string_view suffix) noexcept {
+  bool append(std::string_view suffix) {
+    irql_assert_le(Irql::Dispatch, "SdsString::append");
     if (value_ == nullptr) return false;
     sds replacement = sdscatlen(value_, suffix.data(), suffix.size());
     if (replacement == nullptr) return false;
@@ -97,7 +99,8 @@ class SdsString {
     return instance;
   }
 
-  static sds make(const void* initial, std::size_t length) noexcept {
+  static sds make(const void* initial, std::size_t length) {
+    irql_assert_le(Irql::Dispatch, "SdsString construction");
     return sdsnewlen_with_allocator(initial, length, &allocator());
   }
 

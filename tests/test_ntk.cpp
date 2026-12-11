@@ -142,6 +142,15 @@ TEST(sds_adapter_uses_ntk_pool_and_preserves_existing_strings) {
   CHECK(pool_stats(tag).bytes_live == before.bytes_live);
 }
 
+TEST(sds_adapter_rejects_allocation_above_dispatch_irql) {
+  SdsString message("safe");
+  CHECK(bugchecks(BugCode::IrqlNotLessOrEqual, [&] {
+    IrqlGuard guard(Irql::Device);
+    (void)message.append("not-allowed");
+  }));
+  CHECK(message.view() == "safe");
+}
+
 TEST(pool_detects_overrun_underrun_double_free_and_wrong_tag) {
   const auto tag = pool_tag("Tst2");
   void* p = pool_alloc(64, tag);
