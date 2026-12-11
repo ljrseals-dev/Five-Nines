@@ -1,10 +1,10 @@
 # Portable Makefile for ntk (Linux / macOS / Windows-with-MinGW-or-Clang)
-# Default: g++ or clang++ on the host. Override CXX= as needed.
+# Default: g++ on Linux; explicitly select clang++ with CXX=clang++.
 #
 # Windows notes:
 #   - MinGW/MSYS2 or LLVM clang: `make` works (use -pthread or omit; std::thread is enough).
-#   - MSVC: prefer the CI job that invokes cl.exe directly; this Makefile is POSIX-oriented.
-#
+#   - MSVC: use the CI job that invokes cl.exe directly; this Makefile is POSIX-oriented.
+
 CXX         ?= g++
 STD         := -std=c++23
 WARN        := -Wall -Wextra -Wpedantic
@@ -14,28 +14,22 @@ TARGET_ARCH ?= $(shell uname -m 2>/dev/null || echo unknown)
 RUNNER      ?=
 UNAME_S     := $(shell uname -s 2>/dev/null || echo Unknown)
 
-# Link flags: -pthread is required on Linux/glibc for std::thread; harmless or
-# equivalent on macOS/Clang; on Windows MinGW it pulls winpthread.
-ifeq ($(UNAME_S),Darwin)
-  LDFLAGS   := -pthread
-  # Apple Clang is fine with C++23 on recent Xcode.
-  CXX       ?= clang++
-else ifeq ($(findstring MINGW,$(UNAME_S))$(findstring MSYS,$(UNAME_S))$(findstring CYGWIN,$(UNAME_S)),)
-  # Linux and other Unix
-  LDFLAGS   := -pthread
-else
-  # Windows-ish environments that still speak make
-  LDFLAGS   := -pthread
-endif
+# Link flags: -pthread is required on Linux/glibc and supported by the Unix
+# Clang/GCC toolchains used here. Windows MSVC is invoked directly by CI.
+LDFLAGS     := -pthread
 
 CORE := $(filter-out src/demo_main.cpp src/simd_arm64_crc.cpp,$(wildcard src/*.cpp))
 ifneq (,$(filter aarch64 arm64,$(TARGET_ARCH)))
 ARCH_OBJ := $(BUILD)/simd_arm64_crc.o
 endif
 
-.PHONY: all test test-asan test-tsan test-arm-shim demo cross-arm64 clean help
+.PHONY: all compiler-info test test-asan test-tsan test-arm-shim demo cross-arm64 clean help
 
 all: $(BUILD)/ntk_demo $(BUILD)/ntk_tests
+
+# Print the actual selected compiler in CI logs and local diagnostics.
+compiler-info:
+	$(CXX) --version
 
 $(BUILD)/simd_arm64_crc.o: src/simd_arm64_crc.cpp | $(BUILD)
 	$(CXX) $(STD) -O2 $(WARN) $(INC) -march=armv8-a+crc -c $< -o $@
@@ -78,5 +72,5 @@ $(BUILD):
 clean:
 	rm -rf build build-arm64
 help:
-	@echo "Targets: all test test-asan test-tsan test-arm-shim demo cross-arm64 clean"
+	@echo "Targets: all compiler-info test test-asan test-tsan test-arm-shim demo cross-arm64 clean"
 	@echo "Override: CXX=clang++ BUILD=out TARGET_ARCH=aarch64"
