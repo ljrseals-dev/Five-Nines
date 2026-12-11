@@ -12,6 +12,7 @@
 #include "ntk/irql.hpp"
 #include "ntk/ke.hpp"
 #include "ntk/pool.hpp"
+#include "ntk/sds_string.hpp"
 #include "ntk/simd.hpp"
 
 using namespace ntk;
@@ -94,6 +95,43 @@ TEST(pool_basics_and_stats) {
   CHECK(pool_alloc(0, tag) == nullptr);
   pool_free(nullptr, tag);
 }
+TEST(sds_adapter_uses_ntk_pool_and_preserves_existing_strings) {
+  const auto tag = pool_tag("SDS1");
+  const auto before = pool_stats(tag);
+  {
+    SdsString message("diagnostic");
+    CHECK(message.valid());
+    CHECK(message.size() == 10);
+    CHECK(message.view() == "diagnostic");
+    CHECK(message.append("-record"));
+    CHECK(message.view() == "diagnostic-record");
+
+    SdsString moved(std::move(message));
+    CHECK(moved.valid());
+    CHECK(moved.view() == "diagnostic-record");
+    CHECK(!message.valid());
+
+    const char binary[] = {'A', '\0', 'B'};
+    SdsString bytes(std::string_view(binary, sizeof(binary)));
+    CHECK(bytes.valid() && bytes.size() == 3);
+    CHECK(bytes.view()[0] == 'A' && bytes.view()[1] == '\0' && bytes.view()[2] == 'B');
+
+    char maximum[SdsString::max_size];
+    std::memset(maximum, 'm', sizeof(maximum));
+    SdsString bounded(std::string_view(maximum, sizeof(maximum)));
+    CHECK(bounded.valid() && bounded.size() == SdsString::max_size);
+    CHECK(!bounded.append("x"));
+    CHECK(bounded.size() == SdsString::max_size);
+    CHECK(bounded.view()[254] == 'm');
+
+    char oversized[SdsString::max_size + 1];
+    std::memset(oversized, 'o', sizeof(oversized));
+    SdsString rejected(std::string_view(oversized, sizeof(oversized)));
+    CHECK(!rejected.valid());
+  }
+  CHECK(pool_stats(tag).bytes_live == before.bytes_live);
+}
+
 TEST(pool_detects_overrun_underrun_double_free_and_wrong_tag) {
   const auto tag = pool_tag("Tst2");
   void* p = pool_alloc(64, tag);

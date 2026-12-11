@@ -28,16 +28,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-18 libc++-18-dev libc++abi-18-dev
       - name: Compiler version
-        run: make CXX='clang++-18 -stdlib=libc++' compiler-info
+        run: make CXX='clang++-18 -stdlib=libc++' CC=clang-18 compiler-info
       - name: Build and test with Clang
-        run: make CXX='clang++-18 -stdlib=libc++' test test-asan
+        run: make CXX='clang++-18 -stdlib=libc++' CC=clang-18 test test-asan
 
   arm64-cross-qemu:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install cross toolchain + qemu-user
-        run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user
+        run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu gcc-aarch64-linux-gnu qemu-user
       - name: Cross-build and run under qemu
         run: make cross-arm64
 
@@ -50,13 +50,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compiler version
-        run: make CXX=clang++ compiler-info
+        run: make CXX=clang++ CC=clang compiler-info
       - name: Build and test (plain)
-        run: make CXX=clang++ test
+        run: make CXX=clang++ CC=clang test
       - name: AddressSanitizer + UBSan
         run: make CXX=clang++ test-asan
       - name: Demo smoke
-        run: make CXX=clang++ demo
+        run: make CXX=clang++ CC=clang demo
 
   windows:
     runs-on: windows-latest
@@ -104,10 +104,12 @@ jobs:
           if errorlevel 1 exit /b %errorlevel%
           if not exist build mkdir build
           set SRC=src\boot.cpp src\drivers.cpp src\hal.cpp src\io.cpp src\irql.cpp src\ke.cpp src\ob.cpp src\pool.cpp src\se.cpp src\simd.cpp src\trace.cpp
-          cl /std:c++latest /O2 /EHsc /Iinclude /Fe:build\ntk_tests.exe %SRC% tests\test_ntk.cpp
+          cl /TC /O2 /Ithird_party\sds\include /c third_party\sds\src\sds.c /Fo:build\sds.obj
+          if errorlevel 1 exit /b %errorlevel%
+          cl /std:c++latest /O2 /EHsc /Iinclude /Ithird_party\sds\include /Fe:build\ntk_tests.exe %SRC% tests\test_ntk.cpp build\sds.obj
           if errorlevel 1 exit /b %errorlevel%
           build\ntk_tests.exe
           if errorlevel 1 exit /b %errorlevel%
-          cl /std:c++latest /O2 /EHsc /Iinclude /Fe:build\ntk_demo.exe %SRC% src\demo_main.cpp
+          cl /std:c++latest /O2 /EHsc /Iinclude /Ithird_party\sds\include /Fe:build\ntk_demo.exe %SRC% src\demo_main.cpp build\sds.obj
           if errorlevel 1 exit /b %errorlevel%
           build\ntk_demo.exe
